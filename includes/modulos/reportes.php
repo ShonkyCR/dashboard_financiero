@@ -259,58 +259,136 @@ ob_start();
         </div>
     </div>
 
-    <!-- Tabla detallada semana a semana -->
-    <div class="overflow-x-auto rounded-xl" style="border:1px solid var(--color-line)">
-        <table class="tabla-modulo">
-            <thead>
-                <tr>
-                    <th>Semana</th>
-                    <th>Fecha</th>
-                    <th>Colaborador</th>
-                    <th>Frecuencia</th>
-                    <th>Detalle</th>
-                    <th class="text-right">Monto</th>
-                    <th>Estado</th>
-                </tr>
-            </thead>
-            <tbody>
-                <?php
-                $hoyFecha = date('Y-m-d');
-                $etiquetasFrec = ['mes' => 'Mensual', 'quincena' => 'Quincenal', 'semana' => 'Semanal', 'hora' => 'Por hora'];
-                foreach ($desglosePlanilla['filas'] as $filaPlanilla):
-                    $numSem = $obtenerSemanaFila($filaPlanilla);
-                    $frecClave = (string) ($filaPlanilla['frecuencia_planilla'] ?? 'semana');
-                    $pagada = ($filaPlanilla['fecha'] <= $hoyFecha);
-                ?>
-                <tr>
-                    <td>
-                        <span class="font-mono text-xs font-semibold px-2 py-0.5 rounded" style="background:rgba(201,162,39,0.12); color:var(--color-gold);">
-                            Semana #<?= $numSem ?>
-                        </span>
-                    </td>
-                    <td><?= htmlspecialchars(date('d/m/Y', strtotime($filaPlanilla['fecha']))) ?></td>
-                    <td><strong><?= htmlspecialchars($filaPlanilla['colaborador'] !== '' ? $filaPlanilla['colaborador'] : '—') ?></strong></td>
-                    <td>
-                        <span class="badge-tipo badge-gasto">
-                            <?= htmlspecialchars($etiquetasFrec[$frecClave] ?? 'Semanal') ?>
-                        </span>
-                    </td>
-                    <td style="color:var(--color-ink-soft)"><?= htmlspecialchars($filaPlanilla['descripcion'] ?? '—') ?></td>
-                    <td class="text-right font-medium"><?= htmlspecialchars(formatearMonto((float) $filaPlanilla['monto'])) ?></td>
-                    <td>
-                        <?php if ($pagada): ?>
-                            <span class="badge-tipo badge-ingreso">✓ Pagado (actual)</span>
-                        <?php else: ?>
-                            <span class="badge-tipo" style="background:rgba(124,135,148,0.18); color:var(--color-ink-soft)">Programado</span>
-                        <?php endif; ?>
-                    </td>
-                </tr>
+    <!-- Barra interactiva desplegable de colaboradores -->
+    <div class="flex items-center justify-between flex-wrap gap-2 pt-3 border-t" style="border-color:var(--color-line)">
+        <div class="flex items-center gap-2">
+            <span class="text-xs font-semibold" style="color:var(--color-ink)">
+                Desglose individual por colaborador
+            </span>
+            <span class="text-[0.7rem] px-2 py-0.5 rounded-full font-mono font-medium" style="background:var(--color-paper); color:var(--color-ink-soft); border:1px solid var(--color-line)">
+                <?= (int) $desglosePlanilla['pagos'] ?> pago(s) registrado(s)
+            </span>
+        </div>
+
+        <div class="flex items-center gap-2">
+            <!-- Selector para filtrar por semana cuando está desplegado -->
+            <select id="filtro-semana-nomina-reporte" class="campo-claro text-xs py-1 px-2.5 rounded-lg" style="display:none; width:auto;" onchange="filtrarDetalleNominaPorSemana(this.value)">
+                <option value="todas">Todas las semanas (<?= (int) $desglosePlanilla['pagos'] ?>)</option>
+                <?php foreach ($semanasPlanilla as $numSemKey => $semData): ?>
+                    <?php if ($semData['total'] > 0 || !empty($semData['pagos'])): ?>
+                        <option value="<?= $numSemKey ?>">Semana #<?= $numSemKey ?> (<?= count($semData['pagos']) ?> pagos · <?= htmlspecialchars(formatearMonto($semData['total'])) ?>)</option>
+                    <?php endif; ?>
                 <?php endforeach; ?>
-            </tbody>
-        </table>
+            </select>
+
+            <!-- Botón principal desplegable para ocultar / mostrar -->
+            <button type="button" id="btn-toggle-desglose-nomina" onclick="alternarDesgloseNomina()"
+                    class="btn-toggle-desglose inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border transition-all"
+                    style="border-color:var(--color-line); background:var(--color-paper); color:var(--color-ink); cursor:pointer;">
+                <span id="icono-toggle-desglose" style="display:inline-block; transition:transform 0.25s ease;">▼</span>
+                <span id="texto-toggle-desglose">Mostrar nombres y datos</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Contenedor desplegable (oculto por defecto para evitar listas enormes) -->
+    <div id="contenedor-desglose-nomina" class="mt-3 overflow-hidden transition-all duration-300" style="display:none;">
+        <div class="overflow-x-auto rounded-xl border" style="border-color:var(--color-line); max-height:420px; overflow-y:auto;">
+            <table class="tabla-modulo" id="tabla-desglose-nomina">
+                <thead style="position:sticky; top:0; background:var(--color-paper-card); z-index:2;">
+                    <tr>
+                        <th>Semana</th>
+                        <th>Fecha</th>
+                        <th>Colaborador</th>
+                        <th>Frecuencia</th>
+                        <th>Detalle</th>
+                        <th class="text-right">Monto</th>
+                        <th>Estado</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php
+                    $hoyFecha = date('Y-m-d');
+                    $etiquetasFrec = ['mes' => 'Mensual', 'quincena' => 'Quincenal', 'semana' => 'Semanal', 'hora' => 'Por hora'];
+                    foreach ($desglosePlanilla['filas'] as $filaPlanilla):
+                        $numSem = $obtenerSemanaFila($filaPlanilla);
+                        $frecClave = (string) ($filaPlanilla['frecuencia_planilla'] ?? 'semana');
+                        $pagada = ($filaPlanilla['fecha'] <= $hoyFecha);
+                    ?>
+                    <tr class="fila-desglose-nomina" data-semana="<?= $numSem ?>">
+                        <td>
+                            <span class="font-mono text-xs font-semibold px-2 py-0.5 rounded" style="background:rgba(201,162,39,0.12); color:var(--color-gold);">
+                                Semana #<?= $numSem ?>
+                            </span>
+                        </td>
+                        <td><?= htmlspecialchars(date('d/m/Y', strtotime($filaPlanilla['fecha']))) ?></td>
+                        <td><strong><?= htmlspecialchars($filaPlanilla['colaborador'] !== '' ? $filaPlanilla['colaborador'] : '—') ?></strong></td>
+                        <td>
+                            <span class="badge-tipo badge-gasto">
+                                <?= htmlspecialchars($etiquetasFrec[$frecClave] ?? 'Semanal') ?>
+                            </span>
+                        </td>
+                        <td style="color:var(--color-ink-soft)"><?= htmlspecialchars($filaPlanilla['descripcion'] ?? '—') ?></td>
+                        <td class="text-right font-medium"><?= htmlspecialchars(formatearMonto((float) $filaPlanilla['monto'])) ?></td>
+                        <td>
+                            <?php if ($pagada): ?>
+                                <span class="badge-tipo badge-ingreso">✓ Pagado (actual)</span>
+                            <?php else: ?>
+                                <span class="badge-tipo" style="background:rgba(124,135,148,0.18); color:var(--color-ink-soft)">Programado</span>
+                            <?php endif; ?>
+                        </td>
+                    </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
     </div>
 </div>
 <?php endif; ?>
+
+<script>
+function alternarDesgloseNomina() {
+    const contenedor = document.getElementById('contenedor-desglose-nomina');
+    const filtro = document.getElementById('filtro-semana-nomina-reporte');
+    const icono = document.getElementById('icono-toggle-desglose');
+    const texto = document.getElementById('texto-toggle-desglose');
+    if (!contenedor) return;
+
+    const estaOculto = (contenedor.style.display === 'none');
+    if (estaOculto) {
+        contenedor.style.display = 'block';
+        if (filtro) filtro.style.display = 'inline-block';
+        if (icono) icono.textContent = '▲';
+        if (texto) texto.textContent = 'Ocultar nombres y datos';
+        try { localStorage.setItem('reportes_desglose_nomina_abierto', '1'); } catch(e) {}
+    } else {
+        contenedor.style.display = 'none';
+        if (filtro) filtro.style.display = 'none';
+        if (icono) icono.textContent = '▼';
+        if (texto) texto.textContent = 'Mostrar nombres y datos';
+        try { localStorage.setItem('reportes_desglose_nomina_abierto', '0'); } catch(e) {}
+    }
+}
+
+function filtrarDetalleNominaPorSemana(semana) {
+    const filas = document.querySelectorAll('.fila-desglose-nomina');
+    filas.forEach(f => {
+        if (semana === 'todas' || f.getAttribute('data-semana') === String(semana)) {
+            f.style.display = '';
+        } else {
+            f.style.display = 'none';
+        }
+    });
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    try {
+        if (localStorage.getItem('reportes_desglose_nomina_abierto') === '1') {
+            alternarDesgloseNomina();
+        }
+    } catch(e) {}
+});
+</script>
 
 <!-- ====== POR CLIENTE (PROYECTO) — mes seleccionado ====== -->
 <div class="tarjeta mb-6" style="padding:1.25rem">

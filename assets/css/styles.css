@@ -2007,3 +2007,17 @@ input[type="number"].sin-spinners,
 .btn-fila-remover:active {
     transform: scale(0.95);
 }
+
+/* Botón desplegable para mostrar/ocultar nombres y detalle de nómina */
+.btn-toggle-desglose {
+    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.btn-toggle-desglose:hover {
+    border-color: var(--color-ink-soft) !important;
+    background: var(--color-paper-card) !important;
+    transform: translateY(-1px);
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.08);
+}
+.btn-toggle-desglose:active {
+    transform: translateY(0) scale(0.98);
+}
