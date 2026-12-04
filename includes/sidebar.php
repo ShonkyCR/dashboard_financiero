@@ -3,7 +3,7 @@
  * includes/sidebar.php
  * Menú lateral reutilizable. Cada página que lo incluya debe definir
  * antes la variable $paginaActiva con uno de estos valores:
- * 'dashboard', 'facturas', 'planilla', 'clientes', 'reportes',
+ * 'dashboard', 'facturas', 'planilla', 'clientes', 'reportes', 'recordatorios',
  * 'auditoria', 'configuracion'.
  *
  * El enlace "Auditoría" solo aparece para usuarios superadmin.
@@ -12,6 +12,9 @@ $paginaActiva = $paginaActiva ?? 'dashboard';
 
 $usuario = function_exists('usuarioActual') ? usuarioActual() : null;
 $esSuperadmin = ($usuario['rol'] ?? '') === 'superadmin';
+$recordatoriosPendientesBadge = (isset($pdo) && $pdo instanceof PDO && function_exists('contarRecordatoriosPendientes'))
+    ? contarRecordatoriosPendientes($pdo)
+    : 0;
 
 $enlaces = [
     [
@@ -51,6 +54,13 @@ $enlaces = [
         'icono' => '<path d="M4 20V10"/><path d="M11 20V4"/><path d="M18 20v-7"/><path d="M2 20h20"/>',
     ],
     [
+        'clave' => 'recordatorios',
+        'texto' => 'Recordatorios',
+        'href' => 'modulo.php?p=recordatorios',
+        'badge_count' => $recordatoriosPendientesBadge,
+        'icono' => '<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>',
+    ],
+    [
         'clave' => 'configuracion',
         'texto' => 'Configuración',
         'href' => 'modulo.php?p=configuracion',
@@ -88,6 +98,8 @@ $enlaces = [
                 <span><?= htmlspecialchars($enlace['texto']) ?></span>
                 <?php if (!empty($enlace['solo_superadmin'])): ?>
                     <span class="etiqueta-proximamente">Admin</span>
+                <?php elseif (!empty($enlace['badge_count'])): ?>
+                    <span class="etiqueta-proximamente" id="sidebar-badge-recordatorios"><?= (int) $enlace['badge_count'] ?></span>
                 <?php endif; ?>
             </a>
         <?php endforeach; ?>

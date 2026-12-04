@@ -1551,6 +1551,18 @@ function asegurarTablasBaseDeDatos(PDO $pdo, bool $forzar = false): void
             categorias_gasto   TEXT DEFAULT NULL
         ) ENGINE=InnoDB",
 
+        "CREATE TABLE IF NOT EXISTS recordatorios (
+            id             INT AUTO_INCREMENT PRIMARY KEY,
+            titulo         VARCHAR(180) NOT NULL,
+            notas          VARCHAR(500) DEFAULT NULL,
+            fecha_limite   DATE DEFAULT NULL,
+            estado         ENUM('pendiente', 'hecho') NOT NULL DEFAULT 'pendiente',
+            creado_por     VARCHAR(120) DEFAULT NULL,
+            creado_en      TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            actualizado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            INDEX idx_estado_fecha (estado, fecha_limite)
+        ) ENGINE=InnoDB",
+
         "INSERT IGNORE INTO configuracion (id, nombre_negocio) VALUES (1, 'Mi Negocio')"
     ];
 
@@ -2561,4 +2573,185 @@ function analizarNegocio(PDO $pdo): array
         'conteo'   => $conteo,
         'resumen'  => $resumen,
     ];
+}
+
+/* =========================================================
+   RECORDATORIOS Y NOTAS PENDIENTES
+   ========================================================= */
+
+/** Asegura que la tabla de recordatorios exista incluso si la sesión ya validó el esquema previo. */
+function asegurarTablaRecordatorios(PDO $pdo): void
+{
+    static $listo = false;
+    if ($listo) {
+        return;
+    }
+    $listo = true;
+
+    try {
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS recordatorios (
+                id             INT AUTO_INCREMENT PRIMARY KEY,
+                titulo         VARCHAR(180) NOT NULL,
+                notas          VARCHAR(500) DEFAULT NULL,
+                fecha_limite   DATE DEFAULT NULL,
+                estado         ENUM('pendiente', 'hecho') NOT NULL DEFAULT 'pendiente',
+                creado_por     VARCHAR(120) DEFAULT NULL,
+                creado_en      TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                actualizado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                INDEX idx_estado_fecha (estado, fecha_limite)
+            ) ENGINE=InnoDB"
+        );
+    } catch (Throwable $e) {
+        // Ignorar si ya existe o no hay privilegios DDL
+    }
+}
+
+/** Devuelve los recordatorios ordenados: pendientes primero (fechas más próximas arriba) y hechos después. */
+function obtenerRecordatorios(PDO $pdo, string $filtroEstado = 'todos'): array
+{
+    asegurarTablaRecordatorios($pdo);
+
+    $sql = "SELECT id, titulo, notas, fecha_limite, estado, creado_por, creado_en, actualizado_en
+            FROM recordatorios";
+    $params = [];
+
+    if (in_array($filtroEstado, ['pendiente', 'hecho'], true)) {
+        $sql .= " WHERE estado = :estado";
+        $params[':estado'] = $filtroEstado;
+    }
+
+    $sql .= " ORDER BY (estado = 'pendiente') DESC,
+                       (fecha_limite IS NULL) ASC,
+                       fecha_limite ASC,
+                       id DESC";
+
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute($params);
+    return $stmt->fetchAll();
+}
+
+/** Cuenta cuántos recordatorios están pendientes (para insignia del menú lateral). */
+function contarRecordatoriosPendientes(PDO $pdo): int
+{
+    try {
+        asegurarTablaRecordatorios($pdo);
+        $fila = $pdo->query("SELECT COUNT(*) AS total FROM recordatorios WHERE estado = 'pendiente'")->fetch();
+        return (int) ($fila['total'] ?? 0);
+    } catch (Throwable $e) {
+        return 0;
+    }
+}
+
+/** Calcula los contadores resumen de una lista de recordatorios. */
+function resumenRecordatorios(array $recordatorios): array
+{
+    $hoy = date('Y-m-d');
+    $limiteProximo = date('Y-m-d', strtotime('+7 days'));
+
+    $pendientes = 0;
+    $hechos = 0;
+    $proximos = 0;
+
+    foreach ($recordatorios as $r) {
+        if (($r['estado'] ?? 'pendiente') === 'hecho') {
+            $hechos++;
+        } else {
+            $pendientes++;
+            $fecha = (string) ($r['fecha_limite'] ?? '');
+            if ($fecha !== '' && $fecha <= $limiteProximo) {
+                $proximos++;
+            }
+        }
+    }
+
+    return [
+        'total'      => count($recordatorios),
+        'pendientes' => $pendientes,
+        'hechos'     => $hechos,
+        'proximos'   => $proximos,
+    ];
+}
+
+/** Inserta un nuevo recordatorio y devuelve su ID. */
+function insertarRecordatorio(PDO $pdo, array $datos): int
+{
+    asegurarTablaRecordatorios($pdo);
+    $estado = in_array($datos['estado'] ?? '', ['pendiente', 'hecho'], true) ? $datos['estado'] : 'pendiente';
+    $fecha = trim((string) ($datos['fecha_limite'] ?? ''));
+    $fechaSql = preg_match('/^\d{4}-\d{2}-\d{2}$/', $fecha) ? $fecha : null;
+
+    $stmt = $pdo->prepare(
+        "INSERT INTO recordatorios (titulo, notas, fecha_limite, estado, creado_por)
+         VALUES (:titulo, :notas, :fecha_limite, :estado, :creado_por)"
+    );
+    $stmt->execute([
+        ':titulo'       => trim((string) $datos['titulo']),
+        ':notas'        => trim((string) ($datos['notas'] ?? '')) ?: null,
+        ':fecha_limite' => $fechaSql,
+        ':estado'       => $estado,
+        ':creado_por'   => trim((string) ($datos['creado_por'] ?? '')) ?: null,
+    ]);
+
+    return (int) $pdo->lastInsertId();
+}
+
+/** Actualiza título, notas, fecha y estado de un recordatorio existente. */
+function actualizarRecordatorio(PDO $pdo, int $id, array $datos): bool
+{
+    asegurarTablaRecordatorios($pdo);
+    $estado = in_array($datos['estado'] ?? '', ['pendiente', 'hecho'], true) ? $datos['estado'] : 'pendiente';
+    $fecha = trim((string) ($datos['fecha_limite'] ?? ''));
+    $fechaSql = preg_match('/^\d{4}-\d{2}-\d{2}$/', $fecha) ? $fecha : null;
+
+    $stmt = $pdo->prepare(
+        "UPDATE recordatorios
+         SET titulo = :titulo,
+             notas = :notas,
+             fecha_limite = :fecha_limite,
+             estado = :estado
+         WHERE id = :id"
+    );
+    return $stmt->execute([
+        ':titulo'       => trim((string) $datos['titulo']),
+        ':notas'        => trim((string) ($datos['notas'] ?? '')) ?: null,
+        ':fecha_limite' => $fechaSql,
+        ':estado'       => $estado,
+        ':id'           => $id,
+    ]);
+}
+
+/** Cambia el estado de un recordatorio ('pendiente' o 'hecho'). */
+function cambiarEstadoRecordatorio(PDO $pdo, int $id, string $estado): bool
+{
+    asegurarTablaRecordatorios($pdo);
+    if (!in_array($estado, ['pendiente', 'hecho'], true)) {
+        return false;
+    }
+    return $pdo->prepare("UPDATE recordatorios SET estado = :estado WHERE id = :id")
+        ->execute([':estado' => $estado, ':id' => $id]);
+}
+
+/** Elimina un recordatorio por su ID. */
+function eliminarRecordatorio(PDO $pdo, int $id): bool
+{
+    asegurarTablaRecordatorios($pdo);
+    return $pdo->prepare("DELETE FROM recordatorios WHERE id = :id")
+        ->execute([':id' => $id]);
+}
+
+/** Formatea una fecha YYYY-MM-DD como "5 de enero, 2027". */
+function formatearFechaRecordatorioEs(?string $fecha): string
+{
+    if (!$fecha || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $fecha)) {
+        return '';
+    }
+    $ts = strtotime($fecha);
+    if ($ts === false) {
+        return $fecha;
+    }
+    $dia = (int) date('j', $ts);
+    $mes = nombreMesSolo((int) date('n', $ts));
+    $anio = date('Y', $ts);
+    return $dia . ' de ' . $mes . ', ' . $anio;
 }

@@ -132,6 +132,21 @@ CREATE TABLE contactos (
 ) ENGINE=InnoDB;
 
 -- =========================================================
+-- Recordatorios y notas pendientes de la empresa
+-- =========================================================
+CREATE TABLE IF NOT EXISTS recordatorios (
+    id             INT AUTO_INCREMENT PRIMARY KEY,
+    titulo         VARCHAR(180) NOT NULL,
+    notas          VARCHAR(500) DEFAULT NULL,
+    fecha_limite   DATE DEFAULT NULL,
+    estado         ENUM('pendiente', 'hecho') NOT NULL DEFAULT 'pendiente',
+    creado_por     VARCHAR(120) DEFAULT NULL,
+    creado_en      TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    actualizado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_estado_fecha (estado, fecha_limite)
+) ENGINE=InnoDB;
+
+-- =========================================================
 -- Configuración del negocio
 -- =========================================================
 CREATE TABLE configuracion (

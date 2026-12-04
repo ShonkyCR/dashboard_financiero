@@ -78,6 +78,21 @@ CREATE TABLE IF NOT EXISTS nomina_detalles (
 ALTER TABLE transacciones ADD COLUMN nomina_id INT DEFAULT NULL;
 
 -- ---------------------------------------------------------
+-- Módulo de Recordatorios y notas pendientes
+-- ---------------------------------------------------------
+CREATE TABLE IF NOT EXISTS recordatorios (
+    id             INT AUTO_INCREMENT PRIMARY KEY,
+    titulo         VARCHAR(180) NOT NULL,
+    notas          VARCHAR(500) DEFAULT NULL,
+    fecha_limite   DATE DEFAULT NULL,
+    estado         ENUM('pendiente', 'hecho') NOT NULL DEFAULT 'pendiente',
+    creado_por     VARCHAR(120) DEFAULT NULL,
+    creado_en      TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    actualizado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_estado_fecha (estado, fecha_limite)
+) ENGINE=InnoDB;
+
+-- ---------------------------------------------------------
 -- IMPORTANTE si tu base todavía tiene montos en colones (₡):
 -- la app ahora muestra dólares ($). Puedes convertir los montos
 -- existentes (ejemplo a ~520₡ por USD):

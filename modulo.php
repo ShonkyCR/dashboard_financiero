@@ -22,7 +22,7 @@ asegurarEsquemaAuth($pdo);
 asegurarTablasBaseDeDatos($pdo);
 $config = obtenerConfiguracion($pdo);
 
-$modulosConLogica = ['facturas', 'gastos', 'planilla', 'clientes', 'reportes', 'configuracion', 'auditoria'];
+$modulosConLogica = ['facturas', 'gastos', 'planilla', 'clientes', 'reportes', 'recordatorios', 'configuracion', 'auditoria'];
 
 // Módulos que solo un superadmin puede abrir
 $modulosSoloSuperadmin = ['auditoria'];
@@ -33,6 +33,7 @@ $titulos = [
     'planilla'      => 'Nómina',
     'clientes'      => 'Clientes / Proveedores',
     'reportes'      => 'Reportes',
+    'recordatorios' => 'Recordatorios',
     'configuracion' => 'Configuración',
     'auditoria'     => 'Auditoría y capacitación',
 ];
